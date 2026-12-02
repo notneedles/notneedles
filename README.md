@@ -4,7 +4,7 @@ Needles. Rust maximalist.
 
 needles@github:~$ cat about.txt
 In the Rust matrix since June 2023.
-I use Neovim, Codex, and my own custom tools.
+I use Neovim, Claude Code, and my own custom tools.
 Telegram: @notneedles
 
 needles@github:~$ cat stack.txt
