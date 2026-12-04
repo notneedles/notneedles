@@ -3,7 +3,7 @@ needles@github:~$ whoami
 Needles. Rust maximalist.
 
 needles@github:~$ cat about.txt
-In the Rust matrix since June 2023.
+In the Rust matrix since June 2023, before the AI era.
 I use Neovim, Claude Code, and my own custom tools.
 Telegram: @notneedles
 
