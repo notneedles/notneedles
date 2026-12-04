@@ -8,7 +8,7 @@ I use Neovim, Claude Code, and my own custom tools.
 Telegram: @notneedles
 
 needles@github:~$ cat stack.txt
-languages    Rust · TypeScript · JavaScript · HTML5 · CSS
+languages    Rust · TypeScript · HTML5 · CSS
 rust         Axum · Tokio · Tantivy · Reqwest · Serde
 frontend     SolidJS · Tailwind CSS · HTMX · Selenium
 runtime      Node.js · Bun · npm
