@@ -1,0 +1,81 @@
+name: Update languages
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-languages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Build and test the updater
+        run: |
+          set -euo pipefail
+          rustc --version
+          rustc --edition 2021 --test .github/scripts/update_languages.rs -o "$RUNNER_TEMP/update_languages_test"
+          "$RUNNER_TEMP/update_languages_test"
+          rustc --edition 2021 -O .github/scripts/update_languages.rs -o "$RUNNER_TEMP/update_languages"
+
+      - name: Check for the token
+        id: token
+        env:
+          LANGS_TOKEN: ${{ secrets.LANGS_TOKEN }}
+        run: |
+          if [ -z "$LANGS_TOKEN" ]; then
+            echo "::notice::LANGS_TOKEN is not set; the README was left unchanged."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Collect language data
+        if: steps.token.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.LANGS_TOKEN }}
+        run: |
+          set -euo pipefail
+          repos="$RUNNER_TEMP/repos.tsv"
+          tsv="$RUNNER_TEMP/languages.tsv"
+          gh api --paginate 'user/repos?affiliation=owner&per_page=100' \
+            --jq '.[] | select(.fork | not) | "\(.full_name)\t\(.private)"' > "$repos"
+          total=$(wc -l < "$repos")
+          private=$(awk -F'\t' '$2 == "true"' "$repos" | wc -l)
+          echo "Owned non-fork repos: $total ($private private)"
+          if [ "$private" -eq 0 ]; then
+            echo "::error::LANGS_TOKEN sees no private repositories. Grant the token read access to all repositories (not public-only)."
+            exit 1
+          fi
+          : > "$tsv"
+          cut -f1 "$repos" | while read -r repo; do
+            gh api "repos/$repo/languages" --jq 'to_entries[] | "\(.key)\t\(.value)"' >> "$tsv"
+          done
+          echo "Collected $(wc -l < "$tsv") language rows"
+
+      - name: Render README
+        if: steps.token.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/update_languages" README.md < "$RUNNER_TEMP/languages.tsv"
+
+      - name: Commit
+        if: steps.token.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- README.md; then
+            echo "README.md unchanged; nothing to commit."
+            exit 0
+          fi
+          git add README.md
+          git -c user.name=Needles -c user.email=46649267+notneedles@users.noreply.github.com commit -m "Update language stats"
+          git push
