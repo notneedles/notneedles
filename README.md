@@ -27,4 +27,4 @@ Rewrite it in Rust. 🦀
 needles@github:~$ █
 ```
 
-[Telegram](https://t.me/notneedles) · [Neovim](https://neovim.io)
+<a href="https://t.me/notneedles"><img src=".github/telegram.svg" width="28" height="28" alt="Telegram"></a>
