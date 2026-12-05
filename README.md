@@ -12,7 +12,6 @@ languages    Rust · TypeScript · HTML5 · CSS
 runtime      Node.js · Bun · npm
 data         PostgreSQL · SurrealDB · Valkey · Zstandard
 containers   Docker · Kubernetes · K3s · containerd
-network      Caddy · WireGuard
 system       Debian · Linux · Bash · Git · GitHub
 
 needles@github:~$ cat languages.txt
