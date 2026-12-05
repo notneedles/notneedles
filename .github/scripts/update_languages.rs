@@ -18,11 +18,37 @@ const COMMAND_LINE: &str = "needles@github:~$ cat languages.txt";
 
 const MAX_ROWS: usize = 5;
 const MIN_PERCENT: f64 = 0.1;
-const BAR_WIDTH: usize = 20;
-const LABEL_WIDTH: usize = 13;
-const LABEL_GAP: usize = 2;
-const FILLED: char = '\u{2588}';
-const EMPTY: char = '\u{2591}';
+/// Number of full cells that a 100% bar spans.
+const BAR_WIDTH: usize = 30;
+/// Minimum width of the name column, including at least one space after the name.
+const LABEL_WIDTH: usize = 12;
+const LABEL_GAP: usize = 1;
+/// Full block (U+2588).
+const FULL: char = '\u{2588}';
+/// Left half block (U+258C), drawn at the end of a bar with an odd number of half cells.
+const HALF: char = '\u{258C}';
+
+/// Bar length in half cells: rounded, at least 1 for any shown row, at most `2 * BAR_WIDTH`.
+fn bar_halves(percent: f64) -> usize {
+    let max = 2 * BAR_WIDTH;
+    let halves = (percent / 100.0 * max as f64).round();
+    if halves < 1.0 {
+        1
+    } else if halves > max as f64 {
+        max
+    } else {
+        halves as usize
+    }
+}
+
+/// Solid bar: `halves / 2` full blocks, plus a half block if `halves` is odd.
+fn render_bar(halves: usize) -> String {
+    let mut bar: String = std::iter::repeat(FULL).take(halves / 2).collect();
+    if halves % 2 == 1 {
+        bar.push(HALF);
+    }
+    bar
+}
 
 /// Sums bytes per language, skipping excluded languages.
 fn aggregate(input: &str) -> Result<BTreeMap<String, u64>, String> {
@@ -65,7 +91,8 @@ fn top_languages(totals: &BTreeMap<String, u64>) -> Result<Vec<(String, f64)>, S
         .collect())
 }
 
-/// Renders one line per language.
+/// Renders one line per language: padded name, percent (width 5, one decimal), `%`,
+/// two spaces, then the solid bar. No trailing whitespace.
 fn render_rows(languages: &[(String, f64)]) -> Vec<String> {
     let longest = languages
         .iter()
@@ -80,12 +107,8 @@ fn render_rows(languages: &[(String, f64)]) -> Vec<String> {
     languages
         .iter()
         .map(|(name, percent)| {
-            let filled = ((percent / 100.0 * BAR_WIDTH as f64).round() as usize).min(BAR_WIDTH);
-            let bar: String = std::iter::repeat(FILLED)
-                .take(filled)
-                .chain(std::iter::repeat(EMPTY).take(BAR_WIDTH - filled))
-                .collect();
-            format!("{:<width$}{}  {:>5.1}%", name, bar, percent, width = width)
+            let bar = render_bar(bar_halves(*percent));
+            format!("{:<width$}{:>5.1}%  {}", name, percent, bar, width = width)
         })
         .collect()
 }
@@ -160,9 +183,12 @@ fn main() {
 mod tests {
     use super::*;
 
-    fn bar(filled: usize) -> String {
-        let mut s: String = std::iter::repeat(FILLED).take(filled).collect();
-        s.extend(std::iter::repeat(EMPTY).take(BAR_WIDTH - filled));
+    /// Expected bar: `full` full blocks, plus a half block if `half`.
+    fn bar(full: usize, half: bool) -> String {
+        let mut s: String = std::iter::repeat('\u{2588}').take(full).collect();
+        if half {
+            s.push('\u{258C}');
+        }
         s
     }
 
@@ -204,51 +230,81 @@ mod tests {
     }
 
     #[test]
-    fn renders_bar_and_percent() {
+    fn renders_percent_and_bar() {
         let rows = render_rows(&[
             ("Rust".to_string(), 59.3),
             ("TypeScript".to_string(), 28.9),
+            ("JavaScript".to_string(), 8.4),
+            ("Python".to_string(), 1.8),
             ("Go".to_string(), 1.1),
             ("All".to_string(), 100.0),
         ]);
-        assert_eq!(rows[0], format!("Rust         {}   59.3%", bar(12)));
-        assert_eq!(rows[1], format!("TypeScript   {}   28.9%", bar(6)));
-        assert_eq!(rows[2], format!("Go           {}    1.1%", bar(0)));
-        assert_eq!(rows[3], format!("All          {}  100.0%", bar(20)));
+        assert_eq!(rows[0], format!("Rust         59.3%  {}", bar(18, false)));
+        assert_eq!(rows[1], format!("TypeScript   28.9%  {}", bar(8, true)));
+        assert_eq!(rows[2], format!("JavaScript    8.4%  {}", bar(2, true)));
+        assert_eq!(rows[3], format!("Python        1.8%  {}", bar(0, true)));
+        assert_eq!(rows[4], format!("Go            1.1%  {}", bar(0, true)));
+        assert_eq!(rows[5], format!("All         100.0%  {}", bar(30, false)));
+        assert_eq!(rows[0], "Rust         59.3%  ██████████████████");
+        assert_eq!(rows[1], "TypeScript   28.9%  ████████▌");
+        for row in &rows {
+            assert_eq!(row.trim_end(), row.as_str());
+            assert!(!row.contains('\u{2591}'));
+        }
     }
 
     #[test]
     fn bar_rounding() {
-        // 2.5% -> 0.5 cell -> rounds up to 1; 2.4% -> 0; 97.6% -> 19.52 -> 20.
-        let rows = render_rows(&[
-            ("A".to_string(), 2.5),
-            ("B".to_string(), 2.4),
-            ("C".to_string(), 97.6),
-            ("D".to_string(), 7.4),
-        ]);
-        assert!(rows[0].contains(&bar(1)));
-        assert!(rows[1].contains(&bar(0)));
-        assert!(rows[2].contains(&bar(20)));
-        assert!(rows[3].contains(&bar(1)));
+        // 30 cells = 100%, so one half cell = 1/60 of 100%.
+        assert_eq!(bar_halves(59.3), 36); // 35.58
+        assert_eq!(bar_halves(28.9), 17); // 17.34
+        assert_eq!(bar_halves(8.4), 5); // 5.04
+        assert_eq!(bar_halves(1.8), 1); // 1.08
+        assert_eq!(bar_halves(1.1), 1); // 0.66 rounds up to 1
+        assert_eq!(bar_halves(2.5), 2); // 1.5 rounds away from zero
+        assert_eq!(bar_halves(2.4), 1); // 1.44
+        // Any shown row gets at least one half cell.
+        assert_eq!(bar_halves(0.1), 1); // 0.06
+        assert_eq!(bar_halves(0.0), 1);
+        // 100% is the full 30 cells, and nothing goes past it.
+        assert_eq!(bar_halves(100.0), 60);
+        assert_eq!(bar_halves(99.5), 60); // 59.7
+        assert_eq!(bar_halves(99.0), 59); // 59.4
+        assert_eq!(bar_halves(150.0), 60);
+
+        assert_eq!(render_bar(1), "\u{258C}");
+        assert_eq!(render_bar(2), "\u{2588}");
+        assert_eq!(render_bar(5), bar(2, true));
+        assert_eq!(render_bar(60), bar(30, false));
+        assert_eq!(render_bar(59), bar(29, true));
+
+        let rows = render_rows(&[("A".to_string(), 0.1), ("B".to_string(), 99.0)]);
+        assert_eq!(rows[0], format!("A             0.1%  {}", bar(0, true)));
+        assert_eq!(rows[1], format!("B            99.0%  {}", bar(29, true)));
         // Percent rounding to one decimal.
         let rows = render_rows(&[("A".to_string(), 33.333_333), ("B".to_string(), 8.36)]);
-        assert!(rows[0].ends_with("   33.3%"));
-        assert!(rows[1].ends_with("    8.4%"));
+        assert!(rows[0].starts_with(&format!("{:<12} 33.3%  ", "A")));
+        assert!(rows[1].starts_with(&format!("{:<12}  8.4%  ", "B")));
     }
 
     #[test]
     fn widens_label_column_for_long_names() {
         let rows = render_rows(&[("Rust".to_string(), 50.0), ("ABCDEFGHIJK".to_string(), 50.0)]);
-        // 11 characters still fits in the default column of 13.
-        assert_eq!(rows[1], format!("ABCDEFGHIJK  {}   50.0%", bar(10)));
-        assert_eq!(rows[0], format!("Rust         {}   50.0%", bar(10)));
+        // 11 characters still fits in the default column of 12.
+        assert_eq!(rows[1], format!("ABCDEFGHIJK  50.0%  {}", bar(15, false)));
+        assert_eq!(rows[0], format!("Rust         50.0%  {}", bar(15, false)));
+
+        let rows = render_rows(&[("Rust".to_string(), 50.0), ("ABCDEFGHIJKL".to_string(), 50.0)]);
+        // 12 characters widens the column to 13.
+        assert_eq!(rows[1], format!("ABCDEFGHIJKL  50.0%  {}", bar(15, false)));
+        assert_eq!(rows[0], format!("Rust          50.0%  {}", bar(15, false)));
 
         let rows = render_rows(&[
             ("Rust".to_string(), 50.0),
             ("Jupyter Notebook".to_string(), 50.0),
         ]);
-        assert_eq!(rows[0], format!("{:<18}{}   50.0%", "Rust", bar(10)));
-        assert_eq!(rows[1], format!("Jupyter Notebook  {}   50.0%", bar(10)));
+        assert_eq!(rows[0], format!("{:<17} 50.0%  {}", "Rust", bar(15, false)));
+        assert_eq!(rows[1], format!("Jupyter Notebook  50.0%  {}", bar(15, false)));
     }
 
     #[test]
@@ -272,9 +328,9 @@ mod tests {
     fn full_update() {
         let out = update(README, "Rust\t3\nGo\t1\nCSS\t50\n").unwrap();
         assert!(out.contains(&format!(
-            "needles@github:~$ cat languages.txt\nRust         {}   75.0%\nGo           {}   25.0%\n\nneedles@github:~$ cat motto.txt\n",
-            bar(15),
-            bar(5)
+            "needles@github:~$ cat languages.txt\nRust         75.0%  {}\nGo           25.0%  {}\n\nneedles@github:~$ cat motto.txt\n",
+            bar(22, true),
+            bar(7, true)
         )));
         assert!(out.starts_with("```console\nneedles@github:~$ cat stack.txt\n"));
         assert!(out.ends_with("```\n\n[Link](https://example.com)\n"));
