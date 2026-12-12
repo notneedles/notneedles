@@ -15,9 +15,9 @@ containers   Docker · Kubernetes · K3s · containerd
 system       Debian · Linux · Bash · Git · GitHub
 
 needles@github:~$ cat languages.txt
-Rust         69.4%  █████████████████████
+Rust         69.2%  █████████████████████
 TypeScript   21.6%  ██████▌
-JavaScript    5.8%  █▌
+JavaScript    5.9%  ██
 Python        2.1%  ▌
 Go            0.8%  ▌
 
